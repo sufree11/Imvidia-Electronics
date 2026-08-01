@@ -2,7 +2,7 @@
 # Imvidia Electronics
 "Powering Lives, at a Better Price."
 
-[![Website](https://img.shields.io/badge/Website-imvidia-electronics-6B46C1?style=for-the-badge)](#)
+[![Website](https://img.shields.io/badge/Website-imvidia.systems-6B46C1?style=for-the-badge)](https://imvidia.systems)
 [![PHP Version](https://img.shields.io/badge/PHP-8.x-777bb4?style=for-the-badge&logo=php)](https://www.php.net/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479a1?style=for-the-badge&logo=mysql)](https://www.mysql.com/)
 [![Deployment](https://img.shields.io/badge/Deployment-Heroku-430098?style=for-the-badge&logo=heroku)](#)
@@ -23,8 +23,6 @@ Our team:
 - Lead Programmer - Mohammad Sufree
 - Programmer - Muhammad Firas Faiq
 
-Created for CSC264 and ISP250's group projects.
-
 ## Vision
 
 ImVidia Electronics aims to deliver a responsive e-commerce experience that combines product discovery, secure checkout, and user account management into a polished web storefront. The platform targets reliability, ease of use, and strong customer trust for everyday appliance shopping.
@@ -37,6 +35,7 @@ ImVidia Electronics aims to deliver a responsive e-commerce experience that comb
 - **Product Listings:** Showcases electronics with pricing, descriptions, and image support.
 - **Secure Checkout:** Basic shopping cart workflow with total calculation and order readiness.
 - **File Uploads:** Local upload handling for product images and user avatars.
+- **Review Handling:** Users can leave reviews that're updated realtime, react to other reviews, or reply to reviews. Admin can manage and delete any reviews for moderation.
 
 ## Tech Stack & Infrastructure
 
@@ -111,3 +110,7 @@ ImVidia Electronics aims to deliver a responsive e-commerce experience that comb
 ## Important Notices
 - **RTX Support:** This website does not support Ray Tracing. If your browser starts fans at 100%, please check if you've accidentally opened 500 Chrome tabs instead.
 
+<div align="center">
+  <p><i>Developed as part of the <b>CSC264 and ISP250 group project</b> for <b>ImVidia</b>.</i></p>
+  <img src="https://img.shields.io/badge/Status-Stable-success?style=flat-square" />
+</div>
