@@ -5,7 +5,7 @@
 [![Website](https://img.shields.io/badge/Website-imvidia-electronics-6B46C1?style=for-the-badge)](#)
 [![PHP Version](https://img.shields.io/badge/PHP-8.x-777bb4?style=for-the-badge&logo=php)](https://www.php.net/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479a1?style=for-the-badge&logo=mysql)](https://www.mysql.com/)
-[![Deployment](https://img.shields.io/badge/Deployment-DigitalOcean-0080FF?style=for-the-badge&logo=digitalocean)](#)
+[![Deployment](https://img.shields.io/badge/Deployment-Heroku-430098?style=for-the-badge&logo=heroku)](#)
 
 > **Powering Lives, at a Better Price.**
 
@@ -47,7 +47,7 @@ ImVidia Electronics aims to deliver a responsive e-commerce experience that comb
 | **Database** | MySQL 8.0 | Data persistence for users, products, carts, and sessions |
 | **Styling** | CSS | Responsive layout and visual design |
 | **Storage** | Local file uploads | Image and media storage in `/uploads` |
-| **Hosting** | Local dev / shared hosting | PHP application runtime environment |
+| **Hosting** | Heroku | PHP application runtime environment |
 
 ## Project Structure
 
@@ -96,9 +96,9 @@ ImVidia Electronics aims to deliver a responsive e-commerce experience that comb
 5. Open the site in your browser and register a user account.
 
 ### Production Deployment
-1. Provision a Linux/PHP hosting environment or a DigitalOcean droplet.
-2. Configure database credentials and PHP settings in `db/database.php`.
-3. Ensure `uploads/` is writable by the web server.
+1. Provision a Heroku app with PHP buildpack.
+2. Configure database credentials and PHP settings in `db/database.php` or via Heroku config vars.
+3. Ensure `uploads/` are persisted or handled with a cloud storage add-on.
 4. Enable HTTPS and secure the application before public launch.
 
 ## Security & Reliability
