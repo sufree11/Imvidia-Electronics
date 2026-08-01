@@ -5,57 +5,48 @@ require_once 'includes/helpers.php';
 
 $error_message = '';
 
+// validate and create customer account
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // Get and sanitize form inputs
-    $fname = mysqli_real_escape_string($conn, trim($_POST['fname'] ?? ''));
-    $lname = mysqli_real_escape_string($conn, trim($_POST['lname'] ?? ''));
-    $email = mysqli_real_escape_string($conn, trim($_POST['email'] ?? ''));
-    $phone = mysqli_real_escape_string($conn, trim($_POST['phone'] ?? ''));
-    $address_street = mysqli_real_escape_string($conn, trim($_POST['address_street'] ?? ''));
-    $address_city = mysqli_real_escape_string($conn, trim($_POST['address_city'] ?? ''));
-    $address_state = mysqli_real_escape_string($conn, trim($_POST['address_state'] ?? ''));
-    $address_zip = mysqli_real_escape_string($conn, trim($_POST['address_zip'] ?? ''));
+    requireCsrfOrFail();
+
+    $fname = trim($_POST['fname'] ?? '');
+    $lname = trim($_POST['lname'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $phone = formatMalaysianPhone(trim($_POST['phone'] ?? ''));
+    $address_street = trim($_POST['address_street'] ?? '');
+    $address_city = trim($_POST['address_city'] ?? '');
+    $address_state = trim($_POST['address_state'] ?? '');
+    $address_zip = trim($_POST['address_zip'] ?? '');
     $password = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
-    
-    // Validate required fields
-    if (empty($fname) || empty($lname) || empty($email) || empty($phone) || 
-        empty($address_street) || empty($address_city) || empty($address_state) || 
-        empty($address_zip) || empty($password)) {
+    $required = [$fname, $lname, $email, $phone, $address_street, $address_city, $address_state, $address_zip, $password];
+
+    if (in_array('', $required, true)) {
         $error_message = "All fields are required.";
-    }
-    // Validate email format
-    elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error_message = "Please enter a valid email address.";
-    }
-    // Validate password length
-    elseif (strlen($password) < 8) {
+    } elseif (strlen($password) < 8) {
         $error_message = "Password must be at least 8 characters long.";
-    }
-    // Validate passwords match
-    elseif ($password !== $confirm_password) {
+    } elseif ($password !== $confirm_password) {
         $error_message = "Passwords do not match.";
-    }
-    // Check if email already exists
-    elseif (!empty($error_message) === false) {
-        $check_email = "SELECT id FROM users WHERE email = '$email' LIMIT 1";
-        $check_result = mysqli_query($conn, $check_email);
-        
-        if (mysqli_num_rows($check_result) > 0) {
+    } else {
+        $existing = getRow("SELECT id FROM users WHERE email = ? LIMIT 1", [$email], 's');
+
+        if ($existing) {
             $error_message = "This email address is already registered.";
         } else {
-            // Insert user with plain text password
-            $password_escaped = mysqli_real_escape_string($conn, $password);
-            
-            $insert_query = "INSERT INTO users 
-                            (first_name, last_name, email, phone, password_hash, 
-                             address_street, address_city, address_state, address_zip, role) 
-                            VALUES 
-                            ('$fname', '$lname', '$email', '$phone', '$password_escaped', 
-                             '$address_street', '$address_city', '$address_state', '$address_zip', 'customer')";
-            
-            if (mysqli_query($conn, $insert_query)) {
-                // Registration successful, redirect to login
+            $password_hash = hashPassword($password);
+
+            $inserted = executeStatement(
+                "INSERT INTO users
+                    (first_name, last_name, email, phone, password_hash,
+                     address_street, address_city, address_state, address_zip, role)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'customer')",
+                [$fname, $lname, $email, $phone, $password_hash, $address_street, $address_city, $address_state, $address_zip],
+                'sssssssss'
+            );
+
+            if ($inserted) {
                 header("Location: login.php");
                 exit();
             } else {
@@ -71,23 +62,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Register - ImVidia</title>
     <?php include 'includes/head.php'; ?>
 </head>
-<body class="bg-fixed bg-gray-50 text-gray-800 flex flex-col min-h-screen dark:bg-slate-950 dark:text-gray-100" style="background-image: radial-gradient(circle, rgba(156, 163, 175, 0.2) 2.5px, transparent 2.5px); background-size: 40px 40px;">
+<body class="bg-gray-50 text-gray-800 flex flex-col min-h-screen dark:bg-slate-950 dark:text-gray-100">
     
-    <nav class="bg-white shadow-sm sticky top-0 z-50 dark:bg-slate-950">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-6">
-            <style>
-                @keyframes fadeInUp {
-                    from { opacity: 0; transform: translateY(10px); }
-                    to { opacity: 1; transform: translateY(0); }
-                }
-            </style>
-</head>
-<body class="bg-fixed bg-gray-50 text-gray-800 flex flex-col min-h-screen dark:bg-slate-950 dark:text-gray-100" style="background-image: radial-gradient(circle, rgba(156, 163, 175, 0.2) 2.5px, transparent 2.5px); background-size: 40px 40px;">
     <nav class="bg-white shadow-sm sticky top-0 z-50 dark:bg-slate-950">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-6">
             <div class="flex justify-between md:justify-start h-16 items-center w-full">
                 <a href="index.php" class="flex-shrink-0 flex items-center cursor-pointer hover:scale-105 transition transform duration-300">
-                    <img id="navbarLogo" src="assets/logo.svg" alt="ImVidia Logo" class="h-10 w-auto mr-2">
+                    <img class="navbar-logo h-10 w-auto mr-2" src="assets/logo.svg" alt="ImVidia Logo">
                     <span class="font-bold text-2xl tracking-tight text-gray-900 dark:text-white" >ImVidia<span class="text-imvidia">.</span></span>
                 </a>
                 <button id="dark-mode-toggle" type="button" class="p-2 rounded-full text-gray-600 hover:text-imvidia transition dark:text-gray-300" aria-label="Toggle dark mode" onclick="toggleDarkMode()">
@@ -115,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <?php endif; ?>
 
                 <form action="register.php" method="POST" class="space-y-4">
+                    <?php echo csrfField(); ?>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">First Name</label>
@@ -132,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Phone Number</label>
-                        <input type="tel" name="phone" required class="w-full dark:bg-slate-800 dark:border-slate-600 dark:placeholder:text-slate-400 dark:text-white px-3 py-2 border border-gray-300 rounded-lg focus:ring-imvidia focus:border-imvidia sm:text-sm transition" placeholder="+60 12-XXX XXXX">
+                        <input type="tel" name="phone" required class="phone-input w-full dark:bg-slate-800 dark:border-slate-600 dark:placeholder:text-slate-400 dark:text-white px-3 py-2 border border-gray-300 rounded-lg focus:ring-imvidia focus:border-imvidia sm:text-sm transition" placeholder="+60 12 3456789">
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Street Address</label>
@@ -173,11 +155,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
-                            <input type="password" id="reg-password" name="password" required minlength="8" maxlength="20" class="w-full dark:bg-slate-800 dark:border-slate-600 dark:placeholder:text-slate-400 dark:text-white px-3 py-2 border border-gray-300 rounded-lg focus:ring-imvidia focus:border-imvidia sm:text-sm transition">
+                            <div class="relative">
+                                <input type="password" id="reg-password" name="password" required minlength="8" maxlength="20" class="w-full pr-11 dark:bg-slate-800 dark:border-slate-600 dark:placeholder:text-slate-400 dark:text-white px-3 py-2 border border-gray-300 rounded-lg focus:ring-imvidia focus:border-imvidia sm:text-sm transition">
+                                <?php include 'includes/password-toggle.php'; ?>
+                            </div>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Confirm Password</label>
-                            <input type="password" id="reg-confirm" name="confirm_password" required minlength="8" maxlength="20" class="w-full dark:bg-slate-800 dark:border-slate-600 dark:placeholder:text-slate-400 dark:text-white px-3 py-2 border border-gray-300 rounded-lg focus:ring-imvidia focus:border-imvidia sm:text-sm transition">
+                            <div class="relative">
+                                <input type="password" id="reg-confirm" name="confirm_password" required minlength="8" maxlength="20" class="w-full pr-11 dark:bg-slate-800 dark:border-slate-600 dark:placeholder:text-slate-400 dark:text-white px-3 py-2 border border-gray-300 rounded-lg focus:ring-imvidia focus:border-imvidia sm:text-sm transition">
+                                <?php include 'includes/password-toggle.php'; ?>
+                            </div>
                             <p id="password-error" class="text-red-500 text-xs mt-1 font-medium hidden">Passwords do not match!</p>
                         </div>
                     </div>
@@ -226,34 +214,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             regConfirm.addEventListener('input', validatePasswords);
         }
 
-        
-        function updateLogoForMode() {
-            const logo = document.getElementById('navbarLogo');
-            if (!logo) return;
-            logo.src = document.documentElement.classList.contains('dark') ? 'assets/logo-light.svg' : 'assets/logo.svg';
-        }
-
-        function updateDarkToggleIcon() {
-            const icon = document.getElementById('dark-mode-icon');
-            if (!icon) return;
-            icon.className = document.documentElement.classList.contains('dark') ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
-        }
-
-        function toggleDarkMode() {
-            document.documentElement.classList.toggle('dark');
-            localStorage.setItem('imvidiaDarkMode', document.documentElement.classList.contains('dark') ? 'true' : 'false');
-            updateLogoForMode();
-            updateDarkToggleIcon();
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const stored = localStorage.getItem('imvidiaDarkMode');
-            if (stored === 'true') {
-                document.documentElement.classList.add('dark');
-            }
-            updateLogoForMode();
-            updateDarkToggleIcon();
-        });
     </script>
 </body>
 </html>

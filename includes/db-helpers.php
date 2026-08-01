@@ -1,59 +1,39 @@
 <?php
-/**
- * Database Helper Functions
- * Provides prepared statement wrappers and secure query execution
- * 
- * This eliminates the need to use mysqli_real_escape_string() and string concatenation
- * for SQL queries, preventing SQL injection vulnerabilities.
- */
 
 require_once __DIR__ . '/../db/database.php';
 
-/**
- * Execute a prepared statement query
- * 
- * @param string $query SQL query with ? placeholders for parameters
- * @param array $params Array of parameter values
- * @param string $types String of parameter types: 'i'=int, 's'=string, 'd'=double, 'b'=blob
- * @return mysqli_result|bool Query result or false on error
- * 
- * Example:
- * $result = executeQuery("SELECT * FROM users WHERE email = ? AND role = ?", 
- *                        ['user@email.com', 'customer'], 'ss');
- */
+// run prepared query return result
 function executeQuery($query, $params = [], $types = '') {
     global $conn;
-    
-    $stmt = $conn->prepare($query);
-    
-    if (!$stmt) {
-        error_log("Prepare failed: " . $conn->error);
+
+    try {
+        $stmt = $conn->prepare($query);
+
+        if (!$stmt) {
+            error_log("Prepare failed: " . $conn->error);
+            return false;
+        }
+
+        if (!empty($params)) {
+            $stmt->bind_param($types, ...$params);
+        }
+
+        if (!$stmt->execute()) {
+            error_log("Execute failed: " . $stmt->error);
+            return false;
+        }
+
+        return $stmt->get_result();
+    } catch (\mysqli_sql_exception $e) {
+        // PHP 8.1+ makes mysqli throw on SQL errors by default instead of
+        // returning false. Catch it here so every caller can keep using the
+        // simple "if (!executeQuery(...))" pattern instead of a raw 500.
+        error_log("Query failed: " . $e->getMessage());
         return false;
     }
-    
-    if (!empty($params)) {
-        $stmt->bind_param($types, ...$params);
-    }
-    
-    if (!$stmt->execute()) {
-        error_log("Execute failed: " . $stmt->error);
-        return false;
-    }
-    
-    return $stmt->get_result();
 }
 
-/**
- * Get single row from query
- * 
- * @param string $query SQL query with ? placeholders
- * @param array $params Array of parameter values
- * @param string $types String of parameter types
- * @return array|null Associative array or null if no rows
- * 
- * Example:
- * $user = getRow("SELECT * FROM users WHERE id = ?", [123], 'i');
- */
+// fetch single row
 function getRow($query, $params = [], $types = '') {
     $result = executeQuery($query, $params, $types);
     
@@ -64,17 +44,7 @@ function getRow($query, $params = [], $types = '') {
     return $result->fetch_assoc();
 }
 
-/**
- * Get all rows from query
- * 
- * @param string $query SQL query with ? placeholders
- * @param array $params Array of parameter values
- * @param string $types String of parameter types
- * @return array Array of associative arrays
- * 
- * Example:
- * $users = getRows("SELECT * FROM users WHERE role = ?", ['customer'], 's');
- */
+// fetch all matching rows
 function getRows($query, $params = [], $types = '') {
     $result = executeQuery($query, $params, $types);
     
@@ -90,17 +60,7 @@ function getRows($query, $params = [], $types = '') {
     return $rows;
 }
 
-/**
- * Get single value from query
- * 
- * @param string $query SQL query with ? placeholders
- * @param array $params Array of parameter values
- * @param string $types String of parameter types
- * @return mixed Single value or null
- * 
- * Example:
- * $count = getValue("SELECT COUNT(*) FROM users WHERE role = ?", ['customer'], 's');
- */
+// fetch single scalar value
 function getValue($query, $params = [], $types = '') {
     $row = getRow($query, $params, $types);
     
@@ -112,101 +72,92 @@ function getValue($query, $params = [], $types = '') {
     return $values[0] ?? null;
 }
 
-/**
- * Execute insert/update/delete query
- * 
- * @param string $query SQL query with ? placeholders
- * @param array $params Array of parameter values
- * @param string $types String of parameter types
- * @return bool True if successful, false otherwise
- * 
- * Example:
- * executeStatement("UPDATE users SET first_name = ? WHERE id = ?", ['John', 123], 'si');
- */
+// run write statement return success
 function executeStatement($query, $params = [], $types = '') {
     global $conn;
-    
-    $stmt = $conn->prepare($query);
-    
-    if (!$stmt) {
-        error_log("Prepare failed: " . $conn->error);
+
+    try {
+        $stmt = $conn->prepare($query);
+
+        if (!$stmt) {
+            error_log("Prepare failed: " . $conn->error);
+            return false;
+        }
+
+        if (!empty($params)) {
+            $stmt->bind_param($types, ...$params);
+        }
+
+        if (!$stmt->execute()) {
+            error_log("Execute failed: " . $stmt->error);
+            return false;
+        }
+
+        $stmt->close();
+        return true;
+    } catch (\mysqli_sql_exception $e) {
+        error_log("Statement failed: " . $e->getMessage());
         return false;
     }
-    
-    if (!empty($params)) {
-        $stmt->bind_param($types, ...$params);
-    }
-    
-    if (!$stmt->execute()) {
-        error_log("Execute failed: " . $stmt->error);
-        return false;
-    }
-    
-    $stmt->close();
-    return true;
 }
 
-/**
- * Get last inserted ID after INSERT
- * 
- * @return int Last inserted ID
- */
+// last inserted row id
 function getLastInsertId() {
     global $conn;
     return $conn->insert_id;
 }
 
-/**
- * Get number of affected rows
- * 
- * @return int Number of affected rows
- */
+// rows affected by write
 function getAffectedRows() {
     global $conn;
     return $conn->affected_rows;
 }
 
-/**
- * Start transaction
- */
+// start database transaction
 function beginTransaction() {
     global $conn;
     $conn->begin_transaction();
 }
 
-/**
- * Commit transaction
- */
+// commit database transaction
 function commitTransaction() {
     global $conn;
     $conn->commit();
 }
 
-/**
- * Rollback transaction
- */
+// roll back database transaction
 function rollbackTransaction() {
     global $conn;
     $conn->rollback();
 }
 
-/**
- * Hash password using PHP's built-in function
- * 
- * @param string $password Plain text password
- * @return string Hashed password
- */
+// hash password for storage
 function hashPassword($password) {
     return password_hash($password, PASSWORD_DEFAULT);
 }
 
-/**
- * Verify password against hash
- * 
- * @param string $password Plain text password
- * @param string $hash Password hash from database
- * @return bool True if password matches
- */
+// verify password against hash
 function verifyPassword($password, $hash) {
     return password_verify($password, $hash);
+}
+
+/**
+ * True when a stored password value isn't a recognised password_hash() hash
+ * (i.e. it's a legacy plaintext value that should be re-hashed on next login).
+ */
+function passwordNeedsUpgrade($hash) {
+    $info = password_get_info((string) $hash);
+    return empty($info['algo']);
+}
+
+/**
+ * Verifies a submitted password against the stored value, transparently
+ * supporting legacy plaintext rows so logins keep working until every row has
+ * been migrated. Callers should re-hash when passwordNeedsUpgrade() is true.
+ */
+function verifyUserPassword($input, $hash) {
+    if (passwordNeedsUpgrade($hash)) {
+        return hash_equals((string) $hash, (string) $input);
+    }
+    return password_verify((string) $input, (string) $hash);
 }

@@ -1,24 +1,26 @@
 <?php
 require_once 'includes/auth.php';
 require_once 'includes/helpers.php';
-require_once 'includes/db-helpers.php';
 
-// Require customer login
 requireCustomerLogin();
 
-$user_id = $_SESSION['user_id'];
+$user = checkCustomerOrGuest();
+$user_id = (int) $_SESSION['user_id'];
 $message = '';
 $msg_type = '';
 
+// handle profile update
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $fname = mysqli_real_escape_string($conn, $_POST['fname']);
-    $lname = mysqli_real_escape_string($conn, $_POST['lname']);
-    $email = mysqli_real_escape_string($conn, $_POST['email']);
-    $phone = mysqli_real_escape_string($conn, $_POST['phone']);
-    $address_street = mysqli_real_escape_string($conn, $_POST['address_street']);
-    $address_city = mysqli_real_escape_string($conn, $_POST['address_city']);
-    $address_state = mysqli_real_escape_string($conn, $_POST['address_state']);
-    $address_zip = mysqli_real_escape_string($conn, $_POST['address_zip']);
+    requireCsrfOrFail();
+
+    $fname = mysqli_real_escape_string($conn, $_POST['fname'] ?? '');
+    $lname = mysqli_real_escape_string($conn, $_POST['lname'] ?? '');
+    $email = mysqli_real_escape_string($conn, $_POST['email'] ?? '');
+    $phone = mysqli_real_escape_string($conn, formatMalaysianPhone($_POST['phone'] ?? ''));
+    $address_street = mysqli_real_escape_string($conn, $_POST['address_street'] ?? '');
+    $address_city = mysqli_real_escape_string($conn, $_POST['address_city'] ?? '');
+    $address_state = mysqli_real_escape_string($conn, $_POST['address_state'] ?? '');
+    $address_zip = mysqli_real_escape_string($conn, $_POST['address_zip'] ?? '');
     
     $current_password = $_POST['current_password'] ?? '';
     $new_password = $_POST['new_password'] ?? '';
@@ -27,13 +29,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $avatar_query_part = "";
     $password_query_part = "";
     
-    // Handle Password Change
+    // optional password change
     if (!empty($current_password) || !empty($new_password) || !empty($confirm_new_password)) {
-        $pass_check_query = "SELECT password_hash FROM users WHERE id = '$user_id' LIMIT 1";
-        $pass_check_result = mysqli_query($conn, $pass_check_query);
-        $user_data = mysqli_fetch_assoc($pass_check_result);
-        
-        if (!verifyPassword($current_password, $user_data['password_hash'])) {
+        $stored_hash = getValue("SELECT password_hash FROM users WHERE id = ? LIMIT 1", [$user_id], 'i');
+
+        if (!verifyUserPassword($current_password, $stored_hash)) {
             $message = "Current password is incorrect.";
             $msg_type = "error";
         } else if ($new_password !== $confirm_new_password) {
@@ -43,20 +43,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = "New password must be at least 8 characters.";
             $msg_type = "error";
         } else {
-            $hashed_password = hashPassword($new_password);
-            $password_query_part = ", password_hash='" . mysqli_real_escape_string($conn, $hashed_password) . "'";
+            $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+            $password_query_part = ", password_hash='$hashed_password'";
         }
     }
     
-    // Handle Profile Picture Upload
+    // optional avatar upload (cloud storage, same as admin profile/products)
     if ($msg_type !== "error" && isset($_FILES['avatar']) && $_FILES['avatar']['error'] === UPLOAD_ERR_OK) {
-        $upload_result = uploadToS3($_FILES['avatar'], 'avatars/user_', $user_id);
-        
-        if ($upload_result['success']) {
-            $avatar_query_part = ", profile_picture='" . mysqli_real_escape_string($conn, $upload_result['url']) . "'";
-        } else {
-            $message = $upload_result['error'];
+        // verify it's a real image before shipping it to the bucket
+        $image_info = @getimagesize($_FILES['avatar']['tmp_name']);
+        $is_real_image = $image_info !== false && in_array($image_info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_GIF, IMAGETYPE_WEBP], true);
+
+        if (!$is_real_image) {
+            $message = "Invalid image format. Allowed: JPG, PNG, GIF, WEBP.";
             $msg_type = "error";
+        } else {
+            $upload_result = uploadToS3($_FILES['avatar'], 'avatars/user_', $user_id);
+
+            if ($upload_result['success']) {
+                $avatar_query_part = ", profile_picture='" . mysqli_real_escape_string($conn, $upload_result['url']) . "'";
+            } else {
+                $message = $upload_result['error'];
+                $msg_type = "error";
+            }
         }
     }
 
@@ -85,11 +94,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Fetch the updated user data
+// fetch latest profile data
 $query = "SELECT * FROM users WHERE id = '$user_id' LIMIT 1";
 $result = mysqli_query($conn, $query);
-$user = mysqli_fetch_assoc($result);
 
+$db_user = mysqli_fetch_assoc($result);
+if ($db_user) {
+    $user = array_merge($user, $db_user);
+}
+
+// malaysian state options
 $states = [
     'JHR' => 'Johor', 'KDH' => 'Kedah', 'KEL' => 'Kelantan', 'KUL' => 'Kuala Lumpur',
     'MLK' => 'Melaka', 'NSN' => 'Negeri Sembilan', 'PHG' => 'Pahang', 'PEN' => 'Penang',
@@ -97,36 +111,58 @@ $states = [
     'SGR' => 'Selangor', 'TRG' => 'Terengganu'
 ];
 
-// Get avatar URL using helper
-$avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profile_picture']);
-
+$avatar_url = getAvatarUrl($user['first_name'] ?? '', $user['last_name'] ?? '', $user['profile_picture'] ?? '');
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <title>My Profile - ImVidia</title>
     <?php include 'includes/head.php'; ?>
-</head>
-<body class="bg-fixed bg-gray-50 text-gray-800 flex flex-col min-h-screen dark:bg-slate-950 dark:text-gray-100" style="background-image: radial-gradient(circle, rgba(156, 163, 175, 0.2) 2.5px, transparent 2.5px); background-size: 40px 40px;">
-    
-    <?php 
-    include 'includes/navbar-customer.php'; 
-    ?>
 
-    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full relative z-10">
+    <style>
+        /* page specific theme overrides */
+        :root {
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --text-primary: #111827;
+            --text-secondary: #475569;
+            --border-color: #e2e8f0;
+        }
+        .dark {
+            --bg: #020617;
+            --surface: #0f172a;
+            --text-primary: #f8fafc;
+            --text-secondary: #cbd5e1;
+            --border-color: #1e293b;
+        }
+        body {
+            background-color: var(--bg) !important;
+            color: var(--text-primary) !important;
+            -webkit-font-smoothing: antialiased;
+        }
+        .dark .bg-white { background-color: var(--surface) !important; }
+        .dark .bg-gray-50 { background-color: #020617 !important; }
+        .dark .bg-gray-900 { background-color: #020617 !important; }
+        .dark .border-gray-100, .dark .border-gray-200 { border-color: var(--border-color) !important; }
+    </style>
+</head>
+
+<body class="bg-gray-50 text-gray-800 flex flex-col min-h-screen dark:bg-slate-950 dark:text-gray-100">
+    
+    <?php include 'includes/navbar-customer.php'; ?>
+
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full relative z-10 animate-fade-in-up">
         
         <nav class="flex text-xs font-medium text-gray-400 dark:text-slate-500 mb-8 uppercase tracking-widest" aria-label="Breadcrumb">
             <ol class="inline-flex items-center space-x-2">
                 <li><a href="index.php" class="hover:text-imvidia transition">Home</a></li>
                 <li><span class="mx-1">/</span></li>
-                <li><a href="#" class="hover:text-imvidia transition">My Account</a></li>
-                <li><span class="mx-1">/</span></li>
-                <li><span class="text-gray-600 dark:text-gray-300">Profile Settings</span></li>
+                <li><span class="text-gray-600 dark:text-gray-300">My Profile</span></li>
             </ol>
         </nav>
 
         <div class="mb-8">
-            <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Account Settings</h1>
+            <h1 class="text-3xl font-bold text-gray-900 dark:text-white">My Profile</h1>
             <p class="text-gray-500 dark:text-gray-400 mt-1">Manage your personal details and security.</p>
         </div>
 
@@ -137,24 +173,19 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
         <?php endif; ?>
 
         <form action="profile.php" method="POST" enctype="multipart/form-data" class="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            
-            <!-- LEFT COLUMN: Profile Sidebar -->
+            <?php echo csrfField(); ?>
             <div class="lg:col-span-4 xl:col-span-3 space-y-6">
-                <!-- Avatar Card -->
                 <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 text-center">
                     
-                    <!-- Profile Picture Upload Area -->
                     <div class="relative w-32 h-32 mx-auto mb-4 group cursor-pointer" onclick="document.getElementById('avatar-upload').click()">
                         <div class="w-full h-full rounded-full overflow-hidden border-4 border-white dark:border-slate-800 shadow-md">
                             <img id="avatar-preview" src="<?php echo $avatar_url; ?>" alt="Profile Picture" class="w-full h-full object-cover bg-white">
                         </div>
                         
-                        <!-- Hover Overlay -->
                         <div class="absolute inset-0 bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-sm">
                             <i class="fa-solid fa-camera text-white text-2xl"></i>
                         </div>
                         
-                        <!-- Hidden input for the image -->
                         <input type="file" name="avatar" id="avatar-upload" accept="image/*" class="hidden" onchange="previewAvatar(event)">
                     </div>
 
@@ -162,16 +193,15 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
                     <p class="text-sm text-gray-500 dark:text-gray-400 mb-4"><?php echo htmlspecialchars($user['email']); ?></p>
                 </div>
 
-                <!-- Navigation Links -->
                 <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 overflow-hidden">
                     <nav class="flex flex-col">
                         <a href="profile.php" class="px-6 py-4 flex items-center bg-gray-50 dark:bg-slate-800/50 border-l-4 border-imvidia text-imvidia font-semibold transition">
                             <i class="fa-regular fa-id-badge w-6"></i> Profile Details
                         </a>
-                        <a href="#" class="px-6 py-4 flex items-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-800/50 hover:text-imvidia dark:hover:text-imvidia transition border-l-4 border-transparent">
+                        <a href="order-history.php" class="px-6 py-4 flex items-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-800/50 hover:text-imvidia dark:hover:text-imvidia transition border-l-4 border-transparent">
                             <i class="fa-solid fa-box-open w-6"></i> Order History
                         </a>
-                        <a href="#" class="px-6 py-4 flex items-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-800/50 hover:text-imvidia dark:hover:text-imvidia transition border-l-4 border-transparent">
+                        <a href="wishlist.php" class="px-6 py-4 flex items-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-800/50 hover:text-imvidia dark:hover:text-imvidia transition border-l-4 border-transparent">
                             <i class="fa-regular fa-heart w-6"></i> Wishlist
                         </a>
                         <div class="border-t border-gray-100 dark:border-slate-800 my-1"></div>
@@ -182,10 +212,8 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
                 </div>
             </div>
 
-            <!-- RIGHT COLUMN: Forms -->
             <div class="lg:col-span-8 xl:col-span-9 space-y-8">
                 
-                <!-- Section 1: Personal Info -->
                 <section class="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800">
                     <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-5 border-b border-gray-100 dark:border-slate-800 pb-3">Personal Information</h3>
                     
@@ -204,14 +232,13 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Phone Number</label>
-                            <input type="tel" name="phone" value="<?php echo htmlspecialchars($user['phone'] ?? ''); ?>" class="w-full px-4 py-3 border border-gray-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-imvidia/50 focus:border-imvidia dark:bg-slate-800 dark:text-white transition shadow-sm">
+                            <input type="tel" name="phone" value="<?php echo htmlspecialchars(formatMalaysianPhone($user['phone'] ?? '')); ?>" class="phone-input w-full px-4 py-3 border border-gray-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-imvidia/50 focus:border-imvidia dark:bg-slate-800 dark:text-white transition shadow-sm">
                         </div>
                     </div>
                 </section>
 
-                <!-- Section 2: Default Shipping Address -->
                 <section class="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800">
-                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-5 border-b border-gray-100 dark:border-slate-800 pb-3">Default Shipping Address</h3>
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-5 border-b border-gray-100 dark:border-slate-800 pb-3">Shipping Address</h3>
                     
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
                         <div class="sm:col-span-2">
@@ -240,7 +267,6 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
                     </div>
                 </section>
 
-                <!-- Section 3: Change Password -->
                 <section class="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800">
                     <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-5 border-b border-gray-100 dark:border-slate-800 pb-3">Security & Password</h3>
                     <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Leave these fields blank if you do not wish to change your password.</p>
@@ -248,20 +274,28 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
                     <div class="grid grid-cols-1 gap-6 max-w-md">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Current Password</label>
-                            <input type="password" name="current_password" placeholder="••••••••" class="w-full px-4 py-3 border border-gray-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-imvidia/50 focus:border-imvidia dark:bg-slate-800 dark:text-white transition shadow-sm">
+                            <div class="relative">
+                                <input type="password" name="current_password" class="w-full px-4 pr-11 py-3 border border-gray-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-imvidia/50 focus:border-imvidia dark:bg-slate-800 dark:text-white transition shadow-sm">
+                                <?php include 'includes/password-toggle.php'; ?>
+                            </div>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">New Password</label>
-                            <input type="password" name="new_password" minlength="8" placeholder="••••••••" class="w-full px-4 py-3 border border-gray-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-imvidia/50 focus:border-imvidia dark:bg-slate-800 dark:text-white transition shadow-sm">
+                            <div class="relative">
+                                <input type="password" name="new_password" minlength="8" class="w-full px-4 pr-11 py-3 border border-gray-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-imvidia/50 focus:border-imvidia dark:bg-slate-800 dark:text-white transition shadow-sm">
+                                <?php include 'includes/password-toggle.php'; ?>
+                            </div>
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Confirm New Password</label>
-                            <input type="password" name="confirm_new_password" minlength="8" placeholder="••••••••" class="w-full px-4 py-3 border border-gray-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-imvidia/50 focus:border-imvidia dark:bg-slate-800 dark:text-white transition shadow-sm">
+                            <div class="relative">
+                                <input type="password" name="confirm_new_password" minlength="8" class="w-full px-4 pr-11 py-3 border border-gray-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-imvidia/50 focus:border-imvidia dark:bg-slate-800 dark:text-white transition shadow-sm">
+                                <?php include 'includes/password-toggle.php'; ?>
+                            </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- Action Buttons -->
                 <div class="flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-4 pt-4">
                     <button type="button" onclick="window.location.reload();" class="mt-3 sm:mt-0 px-6 py-3 bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-slate-600 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-700 transition font-medium">
                         Discard Changes
@@ -275,7 +309,6 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
         </form>
     </main>
 
-    <!-- Footer -->
     <footer class="bg-gray-900 text-gray-400 py-12 border-t border-gray-800 mt-auto">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -306,25 +339,20 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
         </div>
     </footer>
 
-    <!-- Form & Image Logic -->
     <script>
-        // Profile Picture Preview Logic
         function previewAvatar(event) {
             const file = event.target.files[0];
             if (file) {
-                // Ensure it's an image
                 if (!file.type.startsWith('image/')) {
                     alert("Please select a valid image file.");
                     return;
                 }
                 
-                // Max size: 2MB
                 if (file.size > 2 * 1024 * 1024) {
                     alert("Profile picture must be less than 2MB.");
                     return;
                 }
 
-                // Temporary local preview
                 const reader = new FileReader();
                 reader.onload = function(e) {
                     document.getElementById('avatar-preview').src = e.target.result;
@@ -332,51 +360,19 @@ $avatar_url = getAvatarUrl($user['first_name'], $user['last_name'], $user['profi
                 reader.readAsDataURL(file);
             }
         }
-    </script>
 
-    <!-- Global Layout Logic -->
-    <script>
-        // 1. Dark Mode
-        function updateLogoForMode() {
-            const logo = document.getElementById('navbarLogo');
-            if (!logo) return;
-            logo.src = document.documentElement.classList.contains('dark') ? 'assets/logo-light.svg' : 'assets/logo.svg';
-        }
-
-        function updateDarkToggleIcon() {
-            const icon = document.getElementById('dark-mode-icon');
-            if (!icon) return;
-            icon.className = document.documentElement.classList.contains('dark') ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
-        }
-
-        function toggleDarkMode() {
-            document.documentElement.classList.toggle('dark');
-            localStorage.setItem('imvidiaDarkMode', document.documentElement.classList.contains('dark') ? 'true' : 'false');
-            updateLogoForMode();
-            updateDarkToggleIcon();
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            if (localStorage.getItem('imvidiaDarkMode') === 'true') {
-                document.documentElement.classList.add('dark');
-            }
-            updateLogoForMode();
-            updateDarkToggleIcon();
-        });
-
-        // 2. Cart Badge Memory
         function updateCartBadge() {
-            let cart = JSON.parse(localStorage.getItem('imvidia_cart')) || [];
+            // Logged-in users get their count server-rendered from the DB
+            // cart (includes/navbar-customer.php) - don't stomp it here.
+            if (window.IMVIDIA_LOGGED_IN) return;
+
+            let cart = JSON.parse(localStorage.getItem(window.IMVIDIA_CART_KEY)) || [];
             const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-            
+
             const badge = document.getElementById('cart-badge');
             if (badge) {
                 badge.innerText = totalItems;
             }
-        }
-
-        function viewCart() {
-            window.location.href = 'cart.html';
         }
 
         document.addEventListener('DOMContentLoaded', updateCartBadge);
