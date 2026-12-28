@@ -1,11 +1,9 @@
 ![Imvidia Electronics](assets/gitbanner3.png)
 # Imvidia Electronics
 "Powering Lives, at a Better Price."
-
-[![Website](https://img.shields.io/badge/Website-imvidia.systems-6B46C1?style=for-the-badge)](https://imvidia.systems)
+![Status](https://img.shields.io/badge/status-discontinued-red)
 [![PHP Version](https://img.shields.io/badge/PHP-8.x-777bb4?style=for-the-badge&logo=php)](https://www.php.net/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479a1?style=for-the-badge&logo=mysql)](https://www.mysql.com/)
-[![Deployment](https://img.shields.io/badge/Deployment-Heroku-430098?style=for-the-badge&logo=heroku)](#)
 
 > **Powering Lives, at a Better Price.**
 
@@ -112,5 +110,5 @@ ImVidia Electronics aims to deliver a responsive e-commerce experience that comb
 
 <div align="center">
   <p><i>Developed as part of the <b>CSC264 and ISP250 group project</b> for <b>ImVidia</b>.</i></p>
-  <img src="https://img.shields.io/badge/Status-Stable-success?style=flat-square" />
+  <img src="https://img.shields.io/badge/Status-Discontinued-red?style=flat-square" />
 </div>
