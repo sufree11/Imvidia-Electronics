@@ -1,10 +1,10 @@
 ![Imvidia Electronics](assets/gitbanner3.png)
 # Imvidia Electronics
 "Powering Lives, at a Better Price."
-![Status](https://img.shields.io/badge/status-discontinued-red)
+
 [![PHP Version](https://img.shields.io/badge/PHP-8.x-777bb4?style=for-the-badge&logo=php)](https://www.php.net/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479a1?style=for-the-badge&logo=mysql)](https://www.mysql.com/)
-
+> ⚠️ **Project Status Notice:** The live deployment of this website at `imvidia.systems` has been discontinued. You can still view, test, and run this project by hosting it on your own local development server. Please refer to the [Local Environment Setup](#local-environment) instructions below.
 > **Powering Lives, at a Better Price.**
 
 ---
